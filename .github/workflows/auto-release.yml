@@ -1,0 +1,57 @@
+name: auto-release
+
+on:
+  schedule:
+    - cron: '0 17 * * 0'  # Run at Monday morning NZT
+  workflow_dispatch:  # Allow manual triggering
+
+jobs:
+  check-and-release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GH_PAT }}
+
+      - name: Configure Git
+        run: |
+          git config --global user.name "Version Bumper"
+          git config --global user.email "github@kotiri.com"
+
+      - name: Get latest tag
+        id: get_tag
+        run: |
+          LATEST_TAG=$(git describe --tags --abbrev=0 2>/dev/null || echo "v0.0.0")
+          echo "latest_tag=$LATEST_TAG" >> $GITHUB_OUTPUT
+
+      - name: Check for new commits
+        id: check_commits
+        run: |
+          LATEST_COMMIT=$(git rev-parse HEAD)
+          TAG_COMMIT=$(git rev-parse ${{ steps.get_tag.outputs.latest_tag }} 2>/dev/null || echo "")
+          if [ "$LATEST_COMMIT" != "$TAG_COMMIT" ]; then
+            echo "has_new_commits=true" >> $GITHUB_OUTPUT
+          else
+            echo "has_new_commits=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Create and push new tag
+        if: steps.check_commits.outputs.has_new_commits == 'true'
+        run: |
+          # Extract version numbers
+          CURRENT_TAG=${{ steps.get_tag.outputs.latest_tag }}
+          MAJOR=$(echo $CURRENT_TAG | cut -d. -f1)
+          MINOR=$(echo $CURRENT_TAG | cut -d. -f2)
+          PATCH=$(echo $CURRENT_TAG | cut -d. -f3)
+
+          # Increment patch version
+          NEW_PATCH=$((PATCH + 1))
+          NEW_TAG="${MAJOR}.${MINOR}.${NEW_PATCH}"
+
+          # Create and push new tag
+          git tag -m $NEW_TAG $NEW_TAG
+          git push origin $NEW_TAG
