@@ -35,17 +35,16 @@ func main() {
 		log.Fatal(err)
 	}
 
-	client := newClient(c.service, c.gitHostURL)
 	var executionErr error
 
 	// TODO implement validation of options so that we don't
 	// allow multiple operations at one go
 	if c.githubListUserMigrations {
-		handleGithubListUserMigrations(client, c)
+		handleGithubListUserMigrations(c)
 	} else if c.githubCreateUserMigration {
-		handleGithubCreateUserMigration(client, c)
+		handleGithubCreateUserMigration(c)
 	} else {
-		executionErr = handleGitRepositoryClone(client, c)
+		executionErr = handleGitRepositoryClone(c)
 	}
 	if executionErr != nil {
 		log.Fatal(executionErr)

@@ -4,11 +4,10 @@ import (
 	"context"
 	"fmt"
 	"log"
-
-	"github.com/google/go-github/v34/github"
 )
 
-func handleGithubListUserMigrations(client interface{}, c *appConfig) {
+func handleGithubListUserMigrations(c *appConfig) {
+	client := newGitHubClient(parseGitHostURL(c.gitHostURL))
 
 	mList, err := getGithubUserMigrations(client)
 	if err != nil {
@@ -24,7 +23,7 @@ func handleGithubListUserMigrations(client interface{}, c *appConfig) {
 		}
 
 		var archiveURL string
-		_, err = client.(*github.Client).Migrations.UserMigrationArchiveURL(context.Background(), *m.ID)
+		_, err = client.Migrations.UserMigrationArchiveURL(context.Background(), *m.ID)
 		if err != nil {
 			archiveURL = "No Longer Available"
 		} else {

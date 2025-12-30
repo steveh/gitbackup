@@ -8,39 +8,53 @@ import (
 	"github.com/google/go-github/v34/github"
 )
 
-func getGithubRepositories(
-	client interface{},
-	service string, githubRepoType string, githubNamespaceWhitelist []string,
-	gitlabProjectVisibility string, gitlabProjectMembershipType string,
-	ignoreFork bool, forgejoRepoType string,
-) ([]*Repository, error) {
+// GitHubRepositoryGetter is a RepositoryGetter implementation for GitHub.
+type GitHubRepositoryGetter struct {
+	client             *github.Client
+	repoType           string
+	namespaceWhitelist []string
+	ignoreFork         bool
+}
 
-	if client == nil {
-		log.Fatalf("Couldn't acquire a client to talk to %s", service)
+func (g *GitHubRepositoryGetter) Service() string {
+	return "github"
+}
+
+func (g *GitHubRepositoryGetter) Username(ctx context.Context) (string, error) {
+	user, _, err := g.client.Users.Get(ctx, "")
+	if err != nil {
+		return "", err
+	}
+	if user.Login == nil {
+		return "", nil
+	}
+	return *user.Login, nil
+}
+
+func (g *GitHubRepositoryGetter) GetRepositories(ctx context.Context) ([]*Repository, error) {
+	if g.client == nil {
+		log.Fatalf("Couldn't acquire a client to talk to %s", g.Service())
+	}
+
+	if g.repoType == "starred" {
+		return getGithubStarredRepositories(ctx, g.client, g.ignoreFork)
 	}
 
 	var repositories []*Repository
-
-	ctx := context.Background()
-
-	if githubRepoType == "starred" {
-		return getGithubStarredRepositories(ctx, client.(*github.Client), ignoreFork)
-	}
-
-	options := github.RepositoryListOptions{Type: githubRepoType}
+	options := github.RepositoryListOptions{Type: g.repoType}
 
 	for {
-		repos, resp, err := client.(*github.Client).Repositories.List(ctx, "", &options)
+		repos, resp, err := g.client.Repositories.List(ctx, "", &options)
 		if err != nil {
 			return nil, err
 		}
 		for _, repo := range repos {
-			if *repo.Fork && ignoreFork {
+			if *repo.Fork && g.ignoreFork {
 				continue
 			}
 			namespace := strings.Split(*repo.FullName, "/")[0]
 
-			if len(githubNamespaceWhitelist) > 0 && !contains(githubNamespaceWhitelist, namespace) {
+			if len(g.namespaceWhitelist) > 0 && !contains(g.namespaceWhitelist, namespace) {
 				continue
 			}
 

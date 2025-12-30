@@ -1,26 +1,38 @@
 package main
 
 import (
+	"context"
 	"log"
 	"strings"
 
 	bitbucket "github.com/ktrysmt/go-bitbucket"
 )
 
-func getBitbucketRepositories(
-	client interface{},
-	service string, githubRepoType string, githubNamespaceWhitelist []string,
-	gitlabProjectVisibility string, gitlabProjectMembershipType string,
-	ignoreFork bool, forgejoRepoType string,
-) ([]*Repository, error) {
+// BitbucketRepositoryGetter is a RepositoryGetter implementation for Bitbucket.
+type BitbucketRepositoryGetter struct {
+	client *bitbucket.Client
+}
 
-	if client == nil {
-		log.Fatalf("Couldn't acquire a client to talk to %s", service)
+func (g *BitbucketRepositoryGetter) Service() string {
+	return "bitbucket"
+}
+
+func (g *BitbucketRepositoryGetter) Username(ctx context.Context) (string, error) {
+	user, err := g.client.User.Profile()
+	if err != nil {
+		return "", err
+	}
+	return user.Username, nil
+}
+
+func (g *BitbucketRepositoryGetter) GetRepositories(ctx context.Context) ([]*Repository, error) {
+	if g.client == nil {
+		log.Fatalf("Couldn't acquire a client to talk to %s", g.Service())
 	}
 
 	var repositories []*Repository
 
-	resp, err := client.(*bitbucket.Client).Workspaces.List()
+	resp, err := g.client.Workspaces.List()
 	if err != nil {
 		return nil, err
 	}
@@ -28,7 +40,7 @@ func getBitbucketRepositories(
 	for _, workspace := range resp.Workspaces {
 		options := &bitbucket.RepositoriesOptions{Owner: workspace.Slug}
 
-		resp, err := client.(*bitbucket.Client).Repositories.ListForAccount(options)
+		resp, err := g.client.Repositories.ListForAccount(options)
 		if err != nil {
 			return nil, err
 		}

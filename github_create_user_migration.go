@@ -6,25 +6,31 @@ import (
 	"time"
 )
 
-func handleGithubCreateUserMigration(client interface{}, c *appConfig) {
-	repos, err := getRepositories(
-		client,
-		c.service,
-		c.githubRepoType,
-		c.githubNamespaceWhitelist,
-		c.gitlabProjectVisibility,
-		c.gitlabProjectMembershipType,
-		c.ignoreFork,
-		c.forgejoRepoType,
-	)
+func handleGithubCreateUserMigration(c *appConfig) {
+	getter, err := NewRepositoryGetterFromConfig(c)
+	if err != nil {
+		log.Fatalf("Error creating repository getter: %v", err)
+	}
+	if getter.Service() != "github" {
+		log.Fatal("github.createUserMigration requires -service=github")
+	}
+
+	repos, err := getter.GetRepositories(context.Background())
 	if err != nil {
 		log.Fatalf("Error getting list of repositories: %v", err)
 	}
 
 	log.Printf("Creating a user migration for %d repos", len(repos))
+
+	// Downcast to GitHub-specific getter to access the underlying client.
+	ghGetter, ok := getter.(*GitHubRepositoryGetter)
+	if !ok {
+		log.Fatal("internal error: expected GitHubRepositoryGetter")
+	}
+
 	m, err := createGithubUserMigration(
 		context.Background(),
-		client, repos,
+		ghGetter.client, repos,
 		c.githubCreateUserMigrationRetry,
 		c.githubCreateUserMigrationRetryMax,
 	)
@@ -36,7 +42,7 @@ func handleGithubCreateUserMigration(client interface{}, c *appConfig) {
 		migrationStatePollingDuration := 60 * time.Second
 		err = downloadGithubUserMigrationData(
 			context.Background(),
-			client, c.backupDir,
+			ghGetter.client, c.backupDir,
 			m.ID,
 			migrationStatePollingDuration,
 		)
@@ -45,12 +51,12 @@ func handleGithubCreateUserMigration(client interface{}, c *appConfig) {
 		}
 	}
 
-	orgs, err := getGithubUserOwnedOrgs(context.Background(), client)
+	orgs, err := getGithubUserOwnedOrgs(context.Background(), ghGetter.client)
 	if err != nil {
 		log.Fatal("Error getting user organizations", err)
 	}
 	for _, o := range orgs {
-		orgRepos, err := getGithubOrgRepositories(context.Background(), client, o)
+		orgRepos, err := getGithubOrgRepositories(context.Background(), ghGetter.client, o)
 		if err != nil {
 			log.Fatal("Error getting org repos", err)
 		}
@@ -59,7 +65,7 @@ func handleGithubCreateUserMigration(client interface{}, c *appConfig) {
 			continue
 		}
 		log.Printf("Creating a org migration (%s) for %d repos", *o.Login, len(orgRepos))
-		oMigration, err := createGithubOrgMigration(context.Background(), client, *o.Login, orgRepos)
+		oMigration, err := createGithubOrgMigration(context.Background(), ghGetter.client, *o.Login, orgRepos)
 		if err != nil {
 			log.Fatalf("Error creating migration: %v", err)
 		}
@@ -67,7 +73,7 @@ func handleGithubCreateUserMigration(client interface{}, c *appConfig) {
 			migrationStatePollingDuration := 60 * time.Second
 			downloadGithubOrgMigrationData(
 				context.Background(),
-				client,
+				ghGetter.client,
 				*o.Login,
 				c.backupDir,
 				oMigration.ID,

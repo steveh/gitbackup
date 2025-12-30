@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"net/http"
@@ -79,7 +80,13 @@ func TestGetPublicGitHubRepositories(t *testing.T) {
 		fmt.Fprint(w, `[{"full_name": "test/r1", "id":1, "ssh_url": "https://github.com/u/r1", "name": "r1", "private": false, "fork": false}]`)
 	})
 
-	repos, err := getRepositories(GitHubClient, "github", "all", []string{}, "", "", false, "")
+	getter := &GitHubRepositoryGetter{
+		client:             GitHubClient,
+		repoType:           "all",
+		namespaceWhitelist: []string{},
+		ignoreFork:         false,
+	}
+	repos, err := getter.GetRepositories(context.Background())
 	if err != nil {
 		t.Fatalf("%v", err)
 	}
@@ -98,7 +105,13 @@ func TestGetPrivateGitHubRepositories(t *testing.T) {
 		fmt.Fprint(w, `[{"full_name": "test/r1", "id":1, "ssh_url": "https://github.com/u/r1", "name": "r1", "private": true, "fork": false}]`)
 	})
 
-	repos, err := getRepositories(GitHubClient, "github", "all", []string{}, "", "", false, "")
+	getter := &GitHubRepositoryGetter{
+		client:             GitHubClient,
+		repoType:           "all",
+		namespaceWhitelist: []string{},
+		ignoreFork:         false,
+	}
+	repos, err := getter.GetRepositories(context.Background())
 	if err != nil {
 		t.Fatalf("%v", err)
 	}
@@ -117,7 +130,13 @@ func TestGetStarredGitHubRepositories(t *testing.T) {
 		fmt.Fprint(w, `[{"repo":{"full_name": "test/r1", "id":1, "ssh_url": "https://github.com/u/r1", "name": "r1", "private": true, "fork": false}}]`)
 	})
 
-	repos, err := getRepositories(GitHubClient, "github", "starred", []string{}, "", "", false, "")
+	getter := &GitHubRepositoryGetter{
+		client:             GitHubClient,
+		repoType:           "starred",
+		namespaceWhitelist: []string{},
+		ignoreFork:         false,
+	}
+	repos, err := getter.GetRepositories(context.Background())
 	if err != nil {
 		t.Fatalf("%v", err)
 	}
@@ -140,7 +159,13 @@ func TestGetWhitelistGitHubRepositories(t *testing.T) {
 		]`)
 	})
 
-	repos, err := getRepositories(GitHubClient, "github", "all", []string{"test", "user1"}, "", "", false, "")
+	getter := &GitHubRepositoryGetter{
+		client:             GitHubClient,
+		repoType:           "all",
+		namespaceWhitelist: []string{"test", "user1"},
+		ignoreFork:         false,
+	}
+	repos, err := getter.GetRepositories(context.Background())
 	if err != nil {
 		t.Fatalf("%v", err)
 	}
@@ -161,7 +186,13 @@ func TestGetGitLabRepositories(t *testing.T) {
 		fmt.Fprint(w, `[{"path_with_namespace": "test/r1", "id":1, "ssh_url_to_repo": "https://gitlab.com/u/r1", "name": "r1"}]`)
 	})
 
-	repos, err := getRepositories(GitLabClient, "gitlab", "internal", []string{}, "", "", false, "")
+	getter := &GitLabRepositoryGetter{
+		client:         GitLabClient,
+		visibility:     "internal",
+		membershipType: "all",
+		ignoreFork:     false,
+	}
+	repos, err := getter.GetRepositories(context.Background())
 	if err != nil {
 		t.Fatalf("%v", err)
 	}
@@ -185,8 +216,13 @@ func TestGetGitLabPrivateRepositories(t *testing.T) {
 "visibility": "private"}]`)
 	})
 
-	repos, err := getRepositories(GitLabClient, "gitlab",
-		"private", []string{}, "", "", false, "")
+	getter := &GitLabRepositoryGetter{
+		client:         GitLabClient,
+		visibility:     "private",
+		membershipType: "all",
+		ignoreFork:     false,
+	}
+	repos, err := getter.GetRepositories(context.Background())
 	if err != nil {
 		t.Fatalf("%v", err)
 	}
@@ -213,7 +249,13 @@ func TestGetStarredGitLabRepositories(t *testing.T) {
 		fmt.Fprintf(w, `[]`)
 	})
 
-	repos, err := getRepositories(GitLabClient, "gitlab", "", []string{}, "", "starred", false, "")
+	getter := &GitLabRepositoryGetter{
+		client:         GitLabClient,
+		visibility:     "all",
+		membershipType: "starred",
+		ignoreFork:     false,
+	}
+	repos, err := getter.GetRepositories(context.Background())
 	if err != nil {
 		t.Fatalf("%v", err)
 	}
@@ -242,7 +284,10 @@ func TestGetBitbucketRepositories(t *testing.T) {
 		fmt.Fprint(w, `{"pagelen": 10, "page": 1, "size": 1, "values": [{"full_name":"abc/def", "slug":"def", "is_private":true, "links":{"clone":[{"name":"https", "href":"https://bbuser@bitbucket.org/abc/def.git"}, {"name":"ssh", "href":"git@bitbucket.org:abc/def.git"}]}}]}`)
 	})
 
-	repos, err := getRepositories(BitbucketClient, "bitbucket", "", []string{}, "", "", false, "")
+	getter := &BitbucketRepositoryGetter{
+		client: BitbucketClient,
+	}
+	repos, err := getter.GetRepositories(context.Background())
 	if err != nil {
 		t.Fatalf("%v", err)
 	}
@@ -263,7 +308,11 @@ func TestGetForgejoRepositories(t *testing.T) {
 		fmt.Fprint(w, `[{"clone_url":"git@codeberg.org:abc/def.git","name":"def","owner":{"login":"abc"},"private":true}]`)
 	})
 
-	repos, err := getRepositories(ForgejoClient, "forgejo", "", []string{}, "", "", false, "")
+	getter := &ForgejoRepositoryGetter{
+		client:   ForgejoClient,
+		repoType: "user",
+	}
+	repos, err := getter.GetRepositories(context.Background())
 	if err != nil {
 		t.Fatalf("%v", err)
 	}
@@ -288,7 +337,11 @@ func TestGetForgejoStarredRepositories(t *testing.T) {
 		fmt.Fprint(w, `{"data":[{"clone_url":"git@codeberg.org:abc/def.git","name":"def","owner":{"login":"abc"},"private":true}]}`)
 	})
 
-	repos, err := getRepositories(ForgejoClient, "forgejo", "", []string{}, "", "", false, "starred")
+	getter := &ForgejoRepositoryGetter{
+		client:   ForgejoClient,
+		repoType: "starred",
+	}
+	repos, err := getter.GetRepositories(context.Background())
 	if err != nil {
 		t.Fatalf("%v", err)
 	}

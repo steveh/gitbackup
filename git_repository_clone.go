@@ -1,13 +1,14 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"sync"
 )
 
 // handleGitRepositoryClone clones or updates all repositories for the configured service
-func handleGitRepositoryClone(client interface{}, c *appConfig) error {
+func handleGitRepositoryClone(c *appConfig) error {
 
 	// Used for waiting for all the goroutines to finish before exiting
 	var wg sync.WaitGroup
@@ -17,23 +18,23 @@ func handleGitRepositoryClone(client interface{}, c *appConfig) error {
 	useHTTPSClone = &c.useHTTPSClone
 	ignorePrivate = &c.ignorePrivate
 
+	getter, err := NewRepositoryGetterFromConfig(c)
+	if err != nil {
+		return err
+	}
+
+	ctx := context.Background()
 	tokens := make(chan bool, MaxConcurrentClones)
-	gitHostUsername = getUsername(client, c.service)
+	gitHostUsername, err = getter.Username(ctx)
+	if err != nil {
+		return err
+	}
 
 	if len(gitHostUsername) == 0 && c.ignorePrivate && c.useHTTPSClone {
 		return fmt.Errorf("your Git host's username is needed for backing up private repositories via HTTPS")
 	}
 
-	repositories, err := getRepositories(
-		client,
-		c.service,
-		c.githubRepoType,
-		c.githubNamespaceWhitelist,
-		c.gitlabProjectVisibility,
-		c.gitlabProjectMembershipType,
-		c.ignoreFork,
-		c.forgejoRepoType,
-	)
+	repositories, err := getter.GetRepositories(ctx)
 	if err != nil {
 		return err
 	}

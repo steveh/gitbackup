@@ -1,6 +1,8 @@
 package main
 
 import (
+	"context"
+	"fmt"
 	"net/http"
 )
 
@@ -29,63 +31,56 @@ type Repository struct {
 	Private   bool
 }
 
-// getRepositories retrieves all repositories from the specified git service
-// that match the given criteria (repo type, visibility, membership, etc.)
-func getRepositories(
-	client interface{},
-	service string, githubRepoType string, githubNamespaceWhitelist []string,
-	gitlabProjectVisibility string, gitlabProjectMembershipType string,
-	ignoreFork bool, forgejoRepoType string,
-) ([]*Repository, error) {
-	var repositories []*Repository
-	var err error
+// RepositoryGetter defines an abstraction for fetching repositories
+// from a particular git hosting service.
+type RepositoryGetter interface {
+	// Service returns the service identifier (e.g. "github").
+	Service() string
 
-	switch service {
+	// Username returns the username associated with the authenticated client.
+	// Implementations may return an empty string if not applicable.
+	Username(ctx context.Context) (string, error)
+
+	// GetRepositories returns all repositories that match the current
+	// configuration for this getter.
+	GetRepositories(ctx context.Context) ([]*Repository, error)
+}
+
+// NewRepositoryGetterFromConfig constructs a RepositoryGetter based on the
+// provided application configuration. It is responsible for choosing the
+// strategy, constructing the correct client, and wiring relevant options.
+func NewRepositoryGetterFromConfig(c *appConfig) (RepositoryGetter, error) {
+	gitHostURLParsed := parseGitHostURL(c.gitHostURL)
+
+	switch c.service {
 	case "github":
-		repositories, err = getGithubRepositories(
-			client,
-			service,
-			githubRepoType,
-			githubNamespaceWhitelist,
-			gitlabProjectVisibility,
-			gitlabProjectMembershipType,
-			ignoreFork,
-			forgejoRepoType,
-		)
-
+		client := newGitHubClient(gitHostURLParsed)
+		return &GitHubRepositoryGetter{
+			client:             client,
+			repoType:           c.githubRepoType,
+			namespaceWhitelist: c.githubNamespaceWhitelist,
+			ignoreFork:         c.ignoreFork,
+		}, nil
 	case "gitlab":
-		repositories, err = getGitlabRepositories(
-			client,
-			service,
-			githubRepoType,
-			githubNamespaceWhitelist,
-			gitlabProjectVisibility,
-			gitlabProjectMembershipType,
-			ignoreFork,
-			forgejoRepoType,
-		)
+		client := newGitLabClient(gitHostURLParsed)
+		return &GitLabRepositoryGetter{
+			client:         client,
+			visibility:     c.gitlabProjectVisibility,
+			membershipType: c.gitlabProjectMembershipType,
+			ignoreFork:     c.ignoreFork,
+		}, nil
 	case "bitbucket":
-		repositories, err = getBitbucketRepositories(
-			client,
-			service,
-			githubRepoType,
-			githubNamespaceWhitelist,
-			gitlabProjectVisibility,
-			gitlabProjectMembershipType,
-			ignoreFork,
-			forgejoRepoType,
-		)
+		client := newBitbucketClient(gitHostURLParsed)
+		return &BitbucketRepositoryGetter{
+			client: client,
+		}, nil
 	case "forgejo":
-		repositories, err = getForgejoRepositories(
-			client,
-			service,
-			githubRepoType,
-			githubNamespaceWhitelist,
-			gitlabProjectVisibility,
-			gitlabProjectMembershipType,
-			ignoreFork,
-			forgejoRepoType,
-		)
+		client := newForgejoClient(gitHostURLParsed)
+		return &ForgejoRepositoryGetter{
+			client:   client,
+			repoType: c.forgejoRepoType,
+		}, nil
+	default:
+		return nil, fmt.Errorf("unsupported service %q", c.service)
 	}
-	return repositories, err
 }

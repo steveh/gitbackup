@@ -1,31 +1,45 @@
 package main
 
 import (
+	"context"
 	"log"
 	"strings"
 
 	gitlab "github.com/xanzy/go-gitlab"
 )
 
-func getGitlabRepositories(
-	client interface{},
-	service string, githubRepoType string, githubNamespaceWhitelist []string,
-	gitlabProjectVisibility string, gitlabProjectMembershipType string,
-	ignoreFork bool, forgejoRepoType string,
-) ([]*Repository, error) {
+// GitLabRepositoryGetter is a RepositoryGetter implementation for GitLab.
+type GitLabRepositoryGetter struct {
+	client         *gitlab.Client
+	visibility     string
+	membershipType string
+	ignoreFork     bool
+}
 
-	if client == nil {
-		log.Fatalf("Couldn't acquire a client to talk to %s", service)
+func (g *GitLabRepositoryGetter) Service() string {
+	return "gitlab"
+}
+
+func (g *GitLabRepositoryGetter) Username(ctx context.Context) (string, error) {
+	user, _, err := g.client.Users.CurrentUser()
+	if err != nil {
+		return "", err
+	}
+	return user.Username, nil
+}
+
+func (g *GitLabRepositoryGetter) GetRepositories(ctx context.Context) ([]*Repository, error) {
+	if g.client == nil {
+		log.Fatalf("Couldn't acquire a client to talk to %s", g.Service())
 	}
 
 	var repositories []*Repository
-
 	var visibility gitlab.VisibilityValue
 	var boolTrue bool = true
 
 	gitlabListOptions := gitlab.ListProjectsOptions{}
 
-	switch gitlabProjectMembershipType {
+	switch g.membershipType {
 	case "owner":
 		gitlabListOptions.Owned = &boolTrue
 	case "member":
@@ -38,8 +52,8 @@ func getGitlabRepositories(
 		gitlabListOptions.Starred = &boolTrue
 	}
 
-	if gitlabProjectVisibility != "all" {
-		switch gitlabProjectVisibility {
+	if g.visibility != "all" {
+		switch g.visibility {
 		case "public":
 			visibility = gitlab.PublicVisibility
 		case "private":
@@ -53,7 +67,7 @@ func getGitlabRepositories(
 	}
 
 	for {
-		repos, resp, err := client.(*gitlab.Client).Projects.ListProjects(&gitlabListOptions)
+		repos, resp, err := g.client.Projects.ListProjects(&gitlabListOptions)
 		if err != nil {
 			return nil, err
 		}
