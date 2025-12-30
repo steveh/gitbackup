@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"net/url"
+	"os"
 
 	forgejo "codeberg.org/mvdkleijn/forgejo-sdk/forgejo/v2"
 )
@@ -65,6 +67,26 @@ func (g *ForgejoRepositoryGetter) GetRepositories(ctx context.Context) ([]*Repos
 	default:
 		return nil, fmt.Errorf("unknown repo type: %s", g.repoType)
 	}
+}
+
+// newForgejoClient creates a new Forgejo client.
+func newForgejoClient(gitHostURLParsed *url.URL) *forgejo.Client {
+	forgejoToken := os.Getenv("FORGEJO_TOKEN")
+	if forgejoToken == "" {
+		log.Fatal("FORGEJO_TOKEN environment variable not set")
+	}
+
+	url := "https://" + knownServices["forgejo"]
+	if gitHostURLParsed != nil {
+		url = gitHostURLParsed.String()
+	}
+
+	client, err := forgejo.NewClient(url, forgejo.SetToken(forgejoToken), forgejo.SetForgejoVersion(""))
+	if err != nil {
+		log.Fatalf("Error creating forgejo client: %v", err)
+	}
+
+	return client
 }
 
 func paginateForgejoRepositories(fetch func(page int) ([]*forgejo.Repository, *forgejo.Response, error)) ([]*Repository, error) {

@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"log"
+	"net/url"
+	"os"
 	"strings"
 
 	gitlab "github.com/xanzy/go-gitlab"
@@ -87,4 +89,24 @@ func (g *GitLabRepositoryGetter) GetRepositories(ctx context.Context) ([]*Reposi
 		gitlabListOptions.ListOptions.Page = resp.NextPage
 	}
 	return repositories, nil
+}
+
+// newGitLabClient creates a new GitLab client
+func newGitLabClient(gitHostURLParsed *url.URL) *gitlab.Client {
+	gitlabToken := os.Getenv("GITLAB_TOKEN")
+	if gitlabToken == "" {
+		log.Fatal("GITLAB_TOKEN environment variable not set")
+	}
+	gitHostToken = gitlabToken
+
+	var baseUrlOption gitlab.ClientOptionFunc
+	if gitHostURLParsed != nil {
+		baseUrlOption = gitlab.WithBaseURL(gitHostURLParsed.String())
+	}
+
+	client, err := gitlab.NewClient(gitlabToken, baseUrlOption)
+	if err != nil {
+		log.Fatalf("Error creating gitlab client: %v", err)
+	}
+	return client
 }

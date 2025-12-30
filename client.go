@@ -1,19 +1,10 @@
 package main
 
 import (
-	"context"
 	"fmt"
 	"log"
 	"net/http"
 	"net/url"
-	"os"
-
-	"golang.org/x/oauth2"
-
-	forgejo "codeberg.org/mvdkleijn/forgejo-sdk/forgejo/v2"
-	"github.com/google/go-github/v34/github"
-	bitbucket "github.com/ktrysmt/go-bitbucket"
-	gitlab "github.com/xanzy/go-gitlab"
 
 	"github.com/99designs/keyring"
 	"github.com/cli/oauth/device"
@@ -101,106 +92,4 @@ func parseGitHostURL(gitHostURL string) *url.URL {
 	}
 	api, _ := url.Parse("api/v4/")
 	return gitHostURLParsed.ResolveReference(api)
-}
-
-// newGitHubClient creates a new GitHub client
-func newGitHubClient(gitHostURLParsed *url.URL) *github.Client {
-	githubToken := getOrCreateGitHubToken()
-	gitHostToken = githubToken
-
-	ts := oauth2.StaticTokenSource(
-		&oauth2.Token{AccessToken: githubToken},
-	)
-	tc := oauth2.NewClient(context.Background(), ts)
-	client := github.NewClient(tc)
-
-	if gitHostURLParsed != nil {
-		client.BaseURL = gitHostURLParsed
-	}
-	return client
-}
-
-// getOrCreateGitHubToken retrieves or creates a GitHub token
-func getOrCreateGitHubToken() string {
-	githubToken := os.Getenv("GITHUB_TOKEN")
-	if githubToken != "" {
-		return githubToken
-	}
-
-	githubToken, err := getToken("GITHUB")
-	if err != nil {
-		githubToken = startOAuthFlow()
-	}
-
-	if githubToken == "" {
-		log.Fatal("GitHub token not available")
-	}
-
-	err = saveToken("GITHUB", githubToken)
-	if err != nil {
-		log.Fatal("Error saving token")
-	}
-
-	return githubToken
-}
-
-// newGitLabClient creates a new GitLab client
-func newGitLabClient(gitHostURLParsed *url.URL) *gitlab.Client {
-	gitlabToken := os.Getenv("GITLAB_TOKEN")
-	if gitlabToken == "" {
-		log.Fatal("GITLAB_TOKEN environment variable not set")
-	}
-	gitHostToken = gitlabToken
-
-	var baseUrlOption gitlab.ClientOptionFunc
-	if gitHostURLParsed != nil {
-		baseUrlOption = gitlab.WithBaseURL(gitHostURLParsed.String())
-	}
-
-	client, err := gitlab.NewClient(gitlabToken, baseUrlOption)
-	if err != nil {
-		log.Fatalf("Error creating gitlab client: %v", err)
-	}
-	return client
-}
-
-// newBitbucketClient creates a new Bitbucket client
-func newBitbucketClient(gitHostURLParsed *url.URL) *bitbucket.Client {
-	bitbucketUsername := os.Getenv("BITBUCKET_USERNAME")
-	if bitbucketUsername == "" {
-		log.Fatal("BITBUCKET_USERNAME environment variable not set")
-	}
-
-	bitbucketPassword := os.Getenv("BITBUCKET_PASSWORD")
-	if bitbucketPassword == "" {
-		log.Fatal("BITBUCKET_PASSWORD environment variable not set")
-	}
-
-	gitHostToken = bitbucketPassword
-
-	client := bitbucket.NewBasicAuth(bitbucketUsername, bitbucketPassword)
-	if gitHostURLParsed != nil {
-		client.SetApiBaseURL(*gitHostURLParsed)
-	}
-	return client
-}
-
-// newForgejoClient creates a new Forgejo client.
-func newForgejoClient(gitHostURLParsed *url.URL) *forgejo.Client {
-	forgejoToken := os.Getenv("FORGEJO_TOKEN")
-	if forgejoToken == "" {
-		log.Fatal("FORGEJO_TOKEN environment variable not set")
-	}
-
-	url := "https://" + knownServices["forgejo"]
-	if gitHostURLParsed != nil {
-		url = gitHostURLParsed.String()
-	}
-
-	client, err := forgejo.NewClient(url, forgejo.SetToken(forgejoToken), forgejo.SetForgejoVersion(""))
-	if err != nil {
-		log.Fatalf("Error creating forgejo client: %v", err)
-	}
-
-	return client
 }

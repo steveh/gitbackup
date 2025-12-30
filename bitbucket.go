@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"log"
+	"net/url"
+	"os"
 	"strings"
 
 	bitbucket "github.com/ktrysmt/go-bitbucket"
@@ -60,6 +62,27 @@ func (g *BitbucketRepositoryGetter) GetRepositories(ctx context.Context) ([]*Rep
 		}
 	}
 	return repositories, nil
+}
+
+// newBitbucketClient creates a new Bitbucket client
+func newBitbucketClient(gitHostURLParsed *url.URL) *bitbucket.Client {
+	bitbucketUsername := os.Getenv("BITBUCKET_USERNAME")
+	if bitbucketUsername == "" {
+		log.Fatal("BITBUCKET_USERNAME environment variable not set")
+	}
+
+	bitbucketPassword := os.Getenv("BITBUCKET_PASSWORD")
+	if bitbucketPassword == "" {
+		log.Fatal("BITBUCKET_PASSWORD environment variable not set")
+	}
+
+	gitHostToken = bitbucketPassword
+
+	client := bitbucket.NewBasicAuth(bitbucketUsername, bitbucketPassword)
+	if gitHostURLParsed != nil {
+		client.SetApiBaseURL(*gitHostURLParsed)
+	}
+	return client
 }
 
 func extractBitbucketCloneURLs(links map[string]interface{}) (httpsURL, sshURL string) {

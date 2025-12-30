@@ -3,9 +3,12 @@ package main
 import (
 	"context"
 	"log"
+	"net/url"
+	"os"
 	"strings"
 
 	"github.com/google/go-github/v34/github"
+	"golang.org/x/oauth2"
 )
 
 // GitHubRepositoryGetter is a RepositoryGetter implementation for GitHub.
@@ -80,6 +83,47 @@ func (g *GitHubRepositoryGetter) GetRepositories(ctx context.Context) ([]*Reposi
 		options.ListOptions.Page = resp.NextPage
 	}
 	return repositories, nil
+}
+
+// newGitHubClient creates a new GitHub client
+func newGitHubClient(gitHostURLParsed *url.URL) *github.Client {
+	githubToken := getOrCreateGitHubToken()
+	gitHostToken = githubToken
+
+	ts := oauth2.StaticTokenSource(
+		&oauth2.Token{AccessToken: githubToken},
+	)
+	tc := oauth2.NewClient(context.Background(), ts)
+	client := github.NewClient(tc)
+
+	if gitHostURLParsed != nil {
+		client.BaseURL = gitHostURLParsed
+	}
+	return client
+}
+
+// getOrCreateGitHubToken retrieves or creates a GitHub token
+func getOrCreateGitHubToken() string {
+	githubToken := os.Getenv("GITHUB_TOKEN")
+	if githubToken != "" {
+		return githubToken
+	}
+
+	githubToken, err := getToken("GITHUB")
+	if err != nil {
+		githubToken = startOAuthFlow()
+	}
+
+	if githubToken == "" {
+		log.Fatal("GitHub token not available")
+	}
+
+	err = saveToken("GITHUB", githubToken)
+	if err != nil {
+		log.Fatal("Error saving token")
+	}
+
+	return githubToken
 }
 
 func getGithubStarredRepositories(ctx context.Context, client *github.Client, ignoreFork bool) ([]*Repository, error) {
